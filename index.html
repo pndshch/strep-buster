@@ -1,0 +1,827 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>ようれんきんバスター | Strep Bacteria Buster</title>
+<style>
+  *,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+  html,body{width:100%;height:100%;overflow:hidden;background:#220808;font-family:'Segoe UI',system-ui,sans-serif;color:#fff}
+  canvas{display:block;width:100%;height:100%}
+
+  /* ── Loading screen ── */
+  #loading{position:fixed;inset:0;z-index:1000;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#220808}
+  #loading h1{font-size:clamp(1.6rem,5vw,3rem);margin-bottom:.3em;color:#7c3aed;text-shadow:0 0 30px #7c3aed66}
+  #loading p{font-size:1rem;color:#ccc;margin-bottom:1.5em}
+  .bar-outer{width:min(80%,400px);height:12px;border-radius:6px;background:#3a1020;overflow:hidden}
+  .bar-inner{height:100%;width:0%;border-radius:6px;background:linear-gradient(90deg,#7c3aed,#a855f7);transition:width .2s}
+  #load-pct{margin-top:.6em;font-size:.85rem;color:#aaa}
+
+  /* ── Start screen (after load) ── */
+  #start-screen{position:fixed;inset:0;z-index:900;display:none;flex-direction:column;align-items:center;justify-content:center;background:rgba(34,8,8,.92);backdrop-filter:blur(6px)}
+  #start-screen h1{font-size:clamp(2rem,6vw,3.5rem);color:#7c3aed;text-shadow:0 0 40px #7c3aed88;margin-bottom:.2em}
+  #start-screen .sub{font-size:1.1rem;color:#ddd;margin-bottom:2em}
+  .btn{padding:.8em 2.4em;font-size:1.15rem;border:2px solid #7c3aed;border-radius:8px;background:transparent;color:#fff;cursor:pointer;transition:all .2s;font-weight:600}
+  .btn:hover,.btn:active{background:#7c3aed;box-shadow:0 0 20px #7c3aed88}
+  .controls-hint{margin-top:2em;font-size:.82rem;color:#999;text-align:center;line-height:1.7}
+
+  /* ── HUD ── */
+  #hud{position:fixed;top:0;left:0;right:0;z-index:100;pointer-events:none;padding:14px 18px;display:none}
+  .hud-row{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px}
+  .hud-item{background:rgba(0,0,0,.55);backdrop-filter:blur(4px);border:1px solid #7c3aed55;border-radius:8px;padding:6px 14px;font-size:.92rem;white-space:nowrap}
+  .hud-item span{color:#7c3aed;font-weight:700}
+  #hp-wrap{width:180px;height:10px;background:#3a1020;border-radius:5px;overflow:hidden;display:inline-block;vertical-align:middle;margin-left:6px}
+  #hp-bar{height:100%;width:100%;background:linear-gradient(90deg,#ef4444,#f97316);border-radius:5px;transition:width .25s}
+  #crosshair{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:100;pointer-events:none;display:none}
+  #crosshair::before,#crosshair::after{content:'';position:absolute;background:#fff8;border-radius:1px}
+  #crosshair::before{width:18px;height:2px;top:-1px;left:-9px}
+  #crosshair::after{width:2px;height:18px;left:-1px;top:-9px}
+
+  /* ── Game-over / win overlay ── */
+  #overlay{position:fixed;inset:0;z-index:800;display:none;flex-direction:column;align-items:center;justify-content:center;background:rgba(34,8,8,.88);backdrop-filter:blur(8px)}
+  #overlay h2{font-size:clamp(2rem,5vw,3rem);margin-bottom:.3em}
+  #overlay .stat{font-size:1.1rem;color:#ccc;margin:.15em 0}
+  #overlay .btn{margin-top:1.6em}
+
+  /* ── Mobile controls ── */
+  #mobile-controls{position:fixed;bottom:0;left:0;right:0;z-index:200;display:none;padding:12px;pointer-events:none}
+  .touch-area{pointer-events:auto}
+  #joystick-zone{position:fixed;bottom:20px;left:20px;width:130px;height:130px;border-radius:50%;background:rgba(124,58,237,.18);border:2px solid #7c3aed55;display:none;z-index:201}
+  #joystick-knob{position:absolute;width:50px;height:50px;border-radius:50%;background:rgba(124,58,237,.5);top:50%;left:50%;transform:translate(-50%,-50%);pointer-events:none}
+  #fire-btn{position:fixed;bottom:30px;right:30px;width:80px;height:80px;border-radius:50%;background:rgba(239,68,68,.35);border:3px solid #ef4444;display:none;z-index:201;font-size:1.5rem;color:#fff;line-height:80px;text-align:center;cursor:pointer}
+  #look-zone{position:fixed;top:0;right:0;width:60%;height:70%;z-index:199;display:none}
+</style>
+</head>
+<body>
+
+<!-- Loading -->
+<div id="loading">
+  <h1>ようれんきんバスター</h1>
+  <p>Strep Bacteria Buster</p>
+  <div class="bar-outer"><div class="bar-inner" id="load-bar"></div></div>
+  <div id="load-pct">0%</div>
+</div>
+
+<!-- Start -->
+<div id="start-screen">
+  <h1>ようれんきんバスター</h1>
+  <p class="sub">白血球として溶連菌を退治せよ！</p>
+  <button class="btn" id="btn-start">ゲーム開始 ▶ START</button>
+  <div class="controls-hint">
+    WASD / 矢印キー : 移動 &nbsp;|&nbsp; マウス : 視点<br>
+    クリック : 抗生物質を発射 &nbsp;|&nbsp; ESC : ポーズ
+  </div>
+</div>
+
+<!-- HUD -->
+<div id="hud">
+  <div class="hud-row">
+    <div class="hud-item">スコア: <span id="score-val">0</span></div>
+    <div class="hud-item">HP <div id="hp-wrap"><div id="hp-bar"></div></div></div>
+    <div class="hud-item">菌: <span id="bact-val">0</span></div>
+    <div class="hud-item">⏱ <span id="timer-val">0:00</span></div>
+  </div>
+</div>
+<div id="crosshair"></div>
+
+<!-- Overlay -->
+<div id="overlay">
+  <h2 id="overlay-title"></h2>
+  <p class="stat" id="overlay-score"></p>
+  <p class="stat" id="overlay-time"></p>
+  <button class="btn" id="btn-restart">もう一度 ▶ RETRY</button>
+</div>
+
+<!-- Mobile -->
+<div id="joystick-zone" class="touch-area"><div id="joystick-knob"></div></div>
+<div id="fire-btn" class="touch-area">🔫</div>
+<div id="look-zone" class="touch-area"></div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.163.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.163.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+/* ═══════════════════════════════════════════
+   CONSTANTS & STATE
+   ═══════════════════════════════════════════ */
+const BG = 0x220808;
+const PURPLE = 0x7c3aed;
+const MOVE_SPEED = 8;
+const LOOK_SPEED = 0.002;
+const BULLET_SPEED = 40;
+const BULLET_LIFE = 3;
+const FIRE_RATE = 0.15;          // seconds between shots
+const BACTERIA_SPEED_BASE = 1.2;
+const BACTERIA_DAMAGE = 8;       // per second of contact
+const DAMAGE_COOLDOWN = 0.5;
+const MULTIPLY_INTERVAL = 12;    // seconds between bacteria splits
+const MAX_BACTERIA = 40;
+const HIT_RADIUS = 1.0;          // bullet-bacteria collision radius
+const CONTACT_RADIUS = 1.8;      // bacteria-player contact radius
+const PARTICLE_COUNT = 18;
+
+let scene, camera, renderer, clock;
+let playing = false, paused = false, gameOver = false;
+let score = 0, hp = 100, elapsed = 0;
+let fireCooldown = 0, multiplyTimer = 0, damageCooldown = 0;
+
+const keys = {};
+const euler = new THREE.Euler(0, 0, 0, 'YXZ');
+const bullets = [];         // { mesh, vel, life }
+const bacteria = [];        // { mesh, vel, hp }
+const particles = [];       // { mesh, vel, life }
+const sceneObjects = { throatRings: [], rbcs: [], wbcs: [], mucus: [] };
+
+let pointerLocked = false;
+const isMobile = /Android|iPhone|iPad|iPod|webOS/i.test(navigator.userAgent);
+let joystickActive = false, joystickVec = new THREE.Vector2();
+let lookTouchId = null, lookLastX = 0, lookLastY = 0;
+
+/* ═══════════════════════════════════════════
+   DOM REFS
+   ═══════════════════════════════════════════ */
+const $loading    = document.getElementById('loading');
+const $loadBar    = document.getElementById('load-bar');
+const $loadPct    = document.getElementById('load-pct');
+const $start      = document.getElementById('start-screen');
+const $hud        = document.getElementById('hud');
+const $crosshair  = document.getElementById('crosshair');
+const $scoreVal   = document.getElementById('score-val');
+const $hpBar      = document.getElementById('hp-bar');
+const $bactVal    = document.getElementById('bact-val');
+const $timerVal   = document.getElementById('timer-val');
+const $overlay    = document.getElementById('overlay');
+const $overlayT   = document.getElementById('overlay-title');
+const $overlayS   = document.getElementById('overlay-score');
+const $overlayTm  = document.getElementById('overlay-time');
+const $btnStart   = document.getElementById('btn-start');
+const $btnRestart = document.getElementById('btn-restart');
+const $joyZone    = document.getElementById('joystick-zone');
+const $joyKnob    = document.getElementById('joystick-knob');
+const $fireBtn    = document.getElementById('fire-btn');
+const $lookZone   = document.getElementById('look-zone');
+
+/* ═══════════════════════════════════════════
+   INIT THREE.JS
+   ═══════════════════════════════════════════ */
+function initThree() {
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color(BG);
+  scene.fog = new THREE.FogExp2(BG, 0.04);
+
+  camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.1, 200);
+  camera.position.set(0, 2, 0);
+
+  renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+  renderer.setSize(innerWidth, innerHeight);
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 0.8;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  document.body.prepend(renderer.domElement);
+
+  // Lights
+  const ambient = new THREE.AmbientLight(0xff6666, 0.4);
+  scene.add(ambient);
+  const hemi = new THREE.HemisphereLight(0xff4444, 0x220000, 0.5);
+  scene.add(hemi);
+  const point1 = new THREE.PointLight(0xff3333, 2, 50);
+  point1.position.set(0, 5, 0);
+  point1.castShadow = true;
+  scene.add(point1);
+  const point2 = new THREE.PointLight(0x7c3aed, 1.2, 40);
+  point2.position.set(0, 3, -10);
+  scene.add(point2);
+  // Subtle forward spotlight on player
+  const spot = new THREE.SpotLight(0xff8888, 1.5, 30, Math.PI / 4, 0.5);
+  spot.position.copy(camera.position);
+  scene.add(spot);
+  scene.userData.spot = spot;
+
+  clock = new THREE.Clock();
+}
+
+/* ═══════════════════════════════════════════
+   LOAD GLB
+   ═══════════════════════════════════════════ */
+function loadScene() {
+  return new Promise((resolve, reject) => {
+    const loader = new GLTFLoader();
+    loader.load(
+      'scene.glb',
+      (gltf) => {
+        const root = gltf.scene;
+        scene.add(root);
+        categorizeObjects(root);
+        resolve();
+      },
+      (xhr) => {
+        const pct = xhr.total ? Math.round(xhr.loaded / xhr.total * 100) : 0;
+        $loadBar.style.width = pct + '%';
+        $loadPct.textContent = pct + '%';
+      },
+      (err) => {
+        console.warn('GLB load failed, building procedural scene', err);
+        buildProceduralScene();
+        resolve();
+      }
+    );
+  });
+}
+
+/* ── Categorize loaded objects ── */
+function categorizeObjects(root) {
+  root.traverse((obj) => {
+    if (!obj.isMesh) return;
+    const n = obj.name || '';
+
+    if (n.startsWith('ThroatRing') || n.includes('Throat')) {
+      sceneObjects.throatRings.push(obj);
+      obj.receiveShadow = true;
+    } else if (n.startsWith('Strep') || n.includes('Strep')) {
+      createBacteriaFromMesh(obj);
+    } else if (n.startsWith('RBC') || n.includes('RBC')) {
+      sceneObjects.rbcs.push(obj);
+      animateRBC(obj);
+    } else if (n.startsWith('WBC') || n.includes('WBC')) {
+      sceneObjects.wbcs.push(obj);
+    } else if (n.includes('Mucus') || n.includes('mucus')) {
+      sceneObjects.mucus.push(obj);
+    }
+  });
+
+  // If no bacteria found in scene, spawn procedurally
+  if (bacteria.length === 0) {
+    spawnInitialBacteria(12);
+  }
+
+  // If no throat geometry found, build tunnel
+  if (sceneObjects.throatRings.length === 0) {
+    buildThroatTunnel();
+  }
+}
+
+/* ── Procedural fallback scene ── */
+function buildProceduralScene() {
+  buildThroatTunnel();
+  spawnInitialBacteria(12);
+  spawnRBCs(20);
+}
+
+function buildThroatTunnel() {
+  const tunnelMat = new THREE.MeshStandardMaterial({
+    color: 0x8b2233,
+    roughness: 0.85,
+    metalness: 0.05,
+    side: THREE.BackSide,
+    transparent: true,
+    opacity: 0.92
+  });
+
+  for (let i = -5; i < 20; i++) {
+    const radius = 6 + Math.sin(i * 0.4) * 1.5;
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(radius, 0.6, 12, 32),
+      tunnelMat
+    );
+    ring.position.set(0, 2, -i * 4);
+    ring.rotation.x = Math.PI / 2 + (Math.random() - 0.5) * 0.15;
+    ring.receiveShadow = true;
+    scene.add(ring);
+    sceneObjects.throatRings.push(ring);
+  }
+
+  // Throat wall (tube)
+  const wallGeo = new THREE.CylinderGeometry(7, 7, 100, 32, 1, true);
+  const wallMat = new THREE.MeshStandardMaterial({
+    color: 0x6b1a2a,
+    roughness: 0.95,
+    metalness: 0.0,
+    side: THREE.BackSide
+  });
+  const wall = new THREE.Mesh(wallGeo, wallMat);
+  wall.position.set(0, 2, -35);
+  wall.rotation.x = Math.PI / 2;
+  wall.receiveShadow = true;
+  scene.add(wall);
+
+  // Mucus blobs
+  for (let i = 0; i < 15; i++) {
+    const blobGeo = new THREE.SphereGeometry(0.3 + Math.random() * 0.5, 8, 6);
+    const blobMat = new THREE.MeshStandardMaterial({
+      color: 0xaacc88,
+      roughness: 0.3,
+      metalness: 0.1,
+      transparent: true,
+      opacity: 0.5
+    });
+    const blob = new THREE.Mesh(blobGeo, blobMat);
+    const angle = Math.random() * Math.PI * 2;
+    const r = 5 + Math.random() * 1.5;
+    blob.position.set(Math.cos(angle) * r, 2 + (Math.random() - 0.5) * 3, -Math.random() * 70);
+    scene.add(blob);
+    sceneObjects.mucus.push(blob);
+  }
+}
+
+function spawnRBCs(count) {
+  const rbcGeo = new THREE.TorusGeometry(0.4, 0.18, 8, 16);
+  const rbcMat = new THREE.MeshStandardMaterial({ color: 0xcc2222, roughness: 0.6 });
+  for (let i = 0; i < count; i++) {
+    const rbc = new THREE.Mesh(rbcGeo, rbcMat);
+    const angle = Math.random() * Math.PI * 2;
+    const r = 2 + Math.random() * 3;
+    rbc.position.set(Math.cos(angle) * r, 1 + Math.random() * 3, -5 - Math.random() * 60);
+    rbc.rotation.set(Math.random() * Math.PI, Math.random() * Math.PI, 0);
+    scene.add(rbc);
+    sceneObjects.rbcs.push(rbc);
+    animateRBC(rbc);
+  }
+}
+
+function animateRBC(mesh) {
+  mesh.userData.drift = new THREE.Vector3(
+    (Math.random() - 0.5) * 0.3,
+    (Math.random() - 0.5) * 0.2,
+    (Math.random() - 0.5) * 0.3
+  );
+}
+
+/* ═══════════════════════════════════════════
+   BACTERIA
+   ═══════════════════════════════════════════ */
+const bacteriaGeo = new THREE.SphereGeometry(0.55, 12, 10);
+// Strep bacteria: chain-like blobs, yellow-green
+function makeBacteriaMaterial() {
+  return new THREE.MeshStandardMaterial({
+    color: new THREE.Color().setHSL(0.18 + Math.random() * 0.08, 0.7, 0.45),
+    roughness: 0.5,
+    metalness: 0.15,
+    emissive: 0x334400,
+    emissiveIntensity: 0.3
+  });
+}
+
+function createBacteriaFromMesh(mesh) {
+  mesh.userData.vel = randomVel();
+  mesh.userData.hp = 1;
+  mesh.userData.wobble = Math.random() * Math.PI * 2;
+  bacteria.push(mesh);
+}
+
+function spawnBacterium(pos) {
+  if (bacteria.length >= MAX_BACTERIA) return;
+  const mesh = new THREE.Mesh(bacteriaGeo, makeBacteriaMaterial());
+  if (pos) {
+    mesh.position.copy(pos).add(new THREE.Vector3((Math.random() - 0.5) * 2, (Math.random() - 0.5), (Math.random() - 0.5) * 2));
+  } else {
+    const angle = Math.random() * Math.PI * 2;
+    const r = 2 + Math.random() * 3;
+    mesh.position.set(Math.cos(angle) * r, 1.5 + Math.random() * 2, camera.position.z - 15 - Math.random() * 40);
+  }
+  mesh.userData.vel = randomVel();
+  mesh.userData.hp = 1;
+  mesh.userData.wobble = Math.random() * Math.PI * 2;
+  mesh.castShadow = true;
+  scene.add(mesh);
+  bacteria.push(mesh);
+}
+
+function spawnInitialBacteria(n) {
+  for (let i = 0; i < n; i++) spawnBacterium();
+}
+
+function randomVel() {
+  return new THREE.Vector3(
+    (Math.random() - 0.5) * BACTERIA_SPEED_BASE,
+    (Math.random() - 0.5) * BACTERIA_SPEED_BASE * 0.5,
+    (Math.random() - 0.5) * BACTERIA_SPEED_BASE
+  );
+}
+
+/* ═══════════════════════════════════════════
+   BULLETS
+   ═══════════════════════════════════════════ */
+const bulletGeo = new THREE.SphereGeometry(0.12, 8, 6);
+const bulletMatA = new THREE.MeshStandardMaterial({ color: 0x7c3aed, emissive: 0x7c3aed, emissiveIntensity: 0.8 });
+const bulletMatB = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x38bdf8, emissiveIntensity: 0.6 });
+
+function shoot() {
+  if (fireCooldown > 0) return;
+  fireCooldown = FIRE_RATE;
+
+  const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+  const mesh = new THREE.Mesh(bulletGeo, Math.random() > 0.5 ? bulletMatA : bulletMatB);
+  mesh.position.copy(camera.position).add(dir.clone().multiplyScalar(0.5));
+  scene.add(mesh);
+  bullets.push({ mesh, vel: dir.multiplyScalar(BULLET_SPEED), life: BULLET_LIFE });
+}
+
+/* ═══════════════════════════════════════════
+   PARTICLES (explosion)
+   ═══════════════════════════════════════════ */
+const particleGeo = new THREE.SphereGeometry(0.08, 4, 4);
+
+function explode(pos, color) {
+  for (let i = 0; i < PARTICLE_COUNT; i++) {
+    const mat = new THREE.MeshBasicMaterial({
+      color: i % 2 === 0 ? color : 0xffcc00,
+      transparent: true,
+      opacity: 1
+    });
+    const p = new THREE.Mesh(particleGeo, mat);
+    p.position.copy(pos);
+    const v = new THREE.Vector3(
+      (Math.random() - 0.5) * 8,
+      (Math.random() - 0.5) * 8,
+      (Math.random() - 0.5) * 8
+    );
+    scene.add(p);
+    particles.push({ mesh: p, vel: v, life: 0.6 + Math.random() * 0.4 });
+  }
+}
+
+/* ═══════════════════════════════════════════
+   GAME LOOP
+   ═══════════════════════════════════════════ */
+function update(dt) {
+  if (!playing || paused || gameOver) return;
+
+  elapsed += dt;
+  fireCooldown = Math.max(0, fireCooldown - dt);
+  damageCooldown = Math.max(0, damageCooldown - dt);
+
+  /* ── Player movement ── */
+  const moveDir = new THREE.Vector3();
+  const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+  forward.y = 0; forward.normalize();
+  const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
+  right.y = 0; right.normalize();
+
+  if (isMobile && joystickActive) {
+    moveDir.add(forward.clone().multiplyScalar(-joystickVec.y));
+    moveDir.add(right.clone().multiplyScalar(joystickVec.x));
+  } else {
+    if (keys['KeyW'] || keys['ArrowUp'])    moveDir.add(forward);
+    if (keys['KeyS'] || keys['ArrowDown'])  moveDir.sub(forward);
+    if (keys['KeyA'] || keys['ArrowLeft'])  moveDir.sub(right);
+    if (keys['KeyD'] || keys['ArrowRight']) moveDir.add(right);
+  }
+  if (moveDir.length() > 0) {
+    moveDir.normalize().multiplyScalar(MOVE_SPEED * dt);
+    camera.position.add(moveDir);
+  }
+  // Clamp inside tunnel
+  const tunnelR = 5.5;
+  const horiz = new THREE.Vector2(camera.position.x, camera.position.z);
+  // Only clamp XY from center axis (which runs along Z)
+  const distXY = Math.sqrt(camera.position.x ** 2 + (camera.position.y - 2) ** 2);
+  if (distXY > tunnelR) {
+    const angle = Math.atan2(camera.position.y - 2, camera.position.x);
+    camera.position.x = Math.cos(angle) * tunnelR;
+    camera.position.y = 2 + Math.sin(angle) * tunnelR;
+  }
+
+  // Spotlight follows camera
+  scene.userData.spot.position.copy(camera.position);
+  scene.userData.spot.target.position.copy(camera.position).add(forward.multiplyScalar(5));
+  scene.userData.spot.target.updateMatrixWorld();
+
+  /* ── Bullets ── */
+  for (let i = bullets.length - 1; i >= 0; i--) {
+    const b = bullets[i];
+    b.mesh.position.add(b.vel.clone().multiplyScalar(dt));
+    b.life -= dt;
+    if (b.life <= 0) {
+      scene.remove(b.mesh);
+      bullets.splice(i, 1);
+      continue;
+    }
+    // Collision with bacteria
+    for (let j = bacteria.length - 1; j >= 0; j--) {
+      if (b.mesh.position.distanceTo(bacteria[j].position) < HIT_RADIUS) {
+        // Hit!
+        const bact = bacteria[j];
+        const bColor = bact.material && bact.material.color ? bact.material.color.getHex() : 0x88aa22;
+        explode(bact.position.clone(), bColor);
+        scene.remove(bact);
+        if (bact.geometry && !bact.geometry._shared) bact.geometry.dispose && bact.geometry.dispose();
+        bacteria.splice(j, 1);
+        scene.remove(b.mesh);
+        bullets.splice(i, 1);
+        score += 100;
+        break;
+      }
+    }
+  }
+
+  /* ── Bacteria AI ── */
+  const playerPos = camera.position;
+  for (let i = 0; i < bacteria.length; i++) {
+    const b = bacteria[i];
+    b.userData.wobble += dt * 3;
+
+    // Drift + wobble
+    b.position.add(b.userData.vel.clone().multiplyScalar(dt));
+    b.position.y += Math.sin(b.userData.wobble) * 0.005;
+
+    // Slight attraction towards player
+    const toPlayer = playerPos.clone().sub(b.position);
+    const dist = toPlayer.length();
+    if (dist > 2) {
+      toPlayer.normalize().multiplyScalar(0.4 * dt);
+      b.position.add(toPlayer);
+    }
+
+    // Bounce off tunnel walls
+    const bDistXY = Math.sqrt(b.position.x ** 2 + (b.position.y - 2) ** 2);
+    if (bDistXY > tunnelR) {
+      const angle = Math.atan2(b.position.y - 2, b.position.x);
+      b.position.x = Math.cos(angle) * (tunnelR - 0.2);
+      b.position.y = 2 + Math.sin(angle) * (tunnelR - 0.2);
+      b.userData.vel.x *= -1;
+      b.userData.vel.y *= -1;
+    }
+
+    // Random direction changes
+    if (Math.random() < 0.01) {
+      b.userData.vel = randomVel();
+    }
+
+    // Pulsate scale
+    const s = 1 + Math.sin(b.userData.wobble * 1.5) * 0.1;
+    b.scale.setScalar(s);
+
+    // Damage player on contact
+    if (dist < CONTACT_RADIUS && damageCooldown <= 0) {
+      hp -= BACTERIA_DAMAGE;
+      damageCooldown = DAMAGE_COOLDOWN;
+      // Flash screen red via brief fog change
+      scene.fog.color.set(0x440000);
+      setTimeout(() => { if (scene.fog) scene.fog.color.set(BG); }, 100);
+      if (hp <= 0) {
+        hp = 0;
+        endGame(false);
+        return;
+      }
+    }
+  }
+
+  /* ── Bacteria multiplication ── */
+  multiplyTimer += dt;
+  if (multiplyTimer >= MULTIPLY_INTERVAL && bacteria.length < MAX_BACTERIA && bacteria.length > 0) {
+    multiplyTimer = 0;
+    const parent = bacteria[Math.floor(Math.random() * bacteria.length)];
+    spawnBacterium(parent.position);
+  }
+
+  /* ── RBC drift ── */
+  for (const rbc of sceneObjects.rbcs) {
+    if (rbc.userData.drift) {
+      rbc.position.add(rbc.userData.drift.clone().multiplyScalar(dt));
+      rbc.rotation.x += dt * 0.3;
+      rbc.rotation.y += dt * 0.2;
+    }
+  }
+
+  /* ── Particles ── */
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.mesh.position.add(p.vel.clone().multiplyScalar(dt));
+    p.vel.multiplyScalar(0.96);
+    p.life -= dt;
+    p.mesh.material.opacity = Math.max(0, p.life);
+    p.mesh.scale.setScalar(p.life);
+    if (p.life <= 0) {
+      scene.remove(p.mesh);
+      p.mesh.material.dispose();
+      particles.splice(i, 1);
+    }
+  }
+
+  /* ── Win condition ── */
+  if (bacteria.length === 0 && playing && !gameOver) {
+    endGame(true);
+  }
+
+  /* ── HUD ── */
+  $scoreVal.textContent = score;
+  $hpBar.style.width = hp + '%';
+  if (hp <= 30) $hpBar.style.background = 'linear-gradient(90deg,#dc2626,#ef4444)';
+  else $hpBar.style.background = 'linear-gradient(90deg,#ef4444,#f97316)';
+  $bactVal.textContent = bacteria.length;
+  const mins = Math.floor(elapsed / 60);
+  const secs = Math.floor(elapsed % 60);
+  $timerVal.textContent = mins + ':' + String(secs).padStart(2, '0');
+}
+
+function render() {
+  renderer.render(scene, camera);
+}
+
+function loop() {
+  requestAnimationFrame(loop);
+  const dt = Math.min(clock.getDelta(), 0.1);
+  update(dt);
+  render();
+}
+
+/* ═══════════════════════════════════════════
+   GAME STATE
+   ═══════════════════════════════════════════ */
+function startGame() {
+  score = 0; hp = 100; elapsed = 0; fireCooldown = 0; multiplyTimer = 0; damageCooldown = 0;
+  gameOver = false; playing = true; paused = false;
+
+  // Clear old entities
+  bullets.forEach(b => scene.remove(b.mesh)); bullets.length = 0;
+  particles.forEach(p => { scene.remove(p.mesh); p.mesh.material.dispose(); }); particles.length = 0;
+  bacteria.forEach(b => scene.remove(b)); bacteria.length = 0;
+
+  spawnInitialBacteria(12);
+  camera.position.set(0, 2, 0);
+  euler.set(0, 0, 0);
+  camera.quaternion.setFromEuler(euler);
+
+  $start.style.display = 'none';
+  $overlay.style.display = 'none';
+  $hud.style.display = 'block';
+  $crosshair.style.display = 'block';
+
+  if (isMobile) {
+    showMobile(true);
+  } else {
+    renderer.domElement.requestPointerLock();
+  }
+}
+
+function endGame(won) {
+  gameOver = true;
+  playing = false;
+  if (document.pointerLockElement) document.exitPointerLock();
+  showMobile(false);
+
+  $overlayT.textContent = won ? 'クリア！ CLEAR!' : 'ゲームオーバー';
+  $overlayT.style.color = won ? '#7c3aed' : '#ef4444';
+  $overlayS.textContent = 'スコア: ' + score;
+  const mins = Math.floor(elapsed / 60);
+  const secs = Math.floor(elapsed % 60);
+  $overlayTm.textContent = 'タイム: ' + mins + ':' + String(secs).padStart(2, '0');
+  $overlay.style.display = 'flex';
+  $crosshair.style.display = 'none';
+}
+
+/* ═══════════════════════════════════════════
+   INPUT
+   ═══════════════════════════════════════════ */
+document.addEventListener('keydown', e => {
+  keys[e.code] = true;
+  if (e.code === 'Escape' && playing && !gameOver) {
+    paused = !paused;
+  }
+});
+document.addEventListener('keyup', e => { keys[e.code] = false; });
+
+document.addEventListener('mousemove', e => {
+  if (!pointerLocked || !playing || paused) return;
+  euler.y -= e.movementX * LOOK_SPEED;
+  euler.x -= e.movementY * LOOK_SPEED;
+  euler.x = Math.max(-Math.PI / 2.2, Math.min(Math.PI / 2.2, euler.x));
+  camera.quaternion.setFromEuler(euler);
+});
+
+document.addEventListener('pointerlockchange', () => {
+  pointerLocked = !!document.pointerLockElement;
+});
+
+document.addEventListener('mousedown', (e) => {
+  if (!playing || gameOver || paused) return;
+  if (!pointerLocked && !isMobile) {
+    renderer.domElement.requestPointerLock();
+    return;
+  }
+  if (e.button === 0) shoot();
+});
+
+// Click canvas to relock
+renderer && renderer.domElement && renderer.domElement.addEventListener('click', () => {
+  if (playing && !gameOver && !pointerLocked && !isMobile) {
+    renderer.domElement.requestPointerLock();
+  }
+});
+
+window.addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+$btnStart.addEventListener('click', startGame);
+$btnRestart.addEventListener('click', startGame);
+
+/* ── Mobile touch ── */
+function showMobile(show) {
+  const d = show ? 'block' : 'none';
+  $joyZone.style.display = d;
+  $fireBtn.style.display = d;
+  $lookZone.style.display = d;
+}
+
+if (isMobile) {
+  // Joystick
+  $joyZone.addEventListener('touchstart', e => {
+    e.preventDefault();
+    joystickActive = true;
+  }, { passive: false });
+
+  $joyZone.addEventListener('touchmove', e => {
+    e.preventDefault();
+    const touch = e.touches[0];
+    const rect = $joyZone.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    let dx = (touch.clientX - cx) / (rect.width / 2);
+    let dy = (touch.clientY - cy) / (rect.height / 2);
+    const len = Math.sqrt(dx * dx + dy * dy);
+    if (len > 1) { dx /= len; dy /= len; }
+    joystickVec.set(dx, dy);
+    $joyKnob.style.transform = `translate(calc(-50% + ${dx * 30}px), calc(-50% + ${dy * 30}px))`;
+  }, { passive: false });
+
+  $joyZone.addEventListener('touchend', () => {
+    joystickActive = false;
+    joystickVec.set(0, 0);
+    $joyKnob.style.transform = 'translate(-50%, -50%)';
+  });
+
+  // Fire button
+  $fireBtn.addEventListener('touchstart', e => {
+    e.preventDefault();
+    if (playing && !gameOver) shoot();
+  }, { passive: false });
+
+  // Look zone
+  $lookZone.addEventListener('touchstart', e => {
+    e.preventDefault();
+    const t = e.changedTouches[0];
+    lookTouchId = t.identifier;
+    lookLastX = t.clientX;
+    lookLastY = t.clientY;
+  }, { passive: false });
+
+  $lookZone.addEventListener('touchmove', e => {
+    e.preventDefault();
+    for (const t of e.changedTouches) {
+      if (t.identifier === lookTouchId) {
+        const dx = t.clientX - lookLastX;
+        const dy = t.clientY - lookLastY;
+        euler.y -= dx * 0.004;
+        euler.x -= dy * 0.004;
+        euler.x = Math.max(-Math.PI / 2.2, Math.min(Math.PI / 2.2, euler.x));
+        camera.quaternion.setFromEuler(euler);
+        lookLastX = t.clientX;
+        lookLastY = t.clientY;
+      }
+    }
+  }, { passive: false });
+
+  $lookZone.addEventListener('touchend', e => {
+    for (const t of e.changedTouches) {
+      if (t.identifier === lookTouchId) lookTouchId = null;
+    }
+  });
+}
+
+/* ═══════════════════════════════════════════
+   BOOT
+   ═══════════════════════════════════════════ */
+async function boot() {
+  initThree();
+  await loadScene();
+
+  // Attach click handler to canvas now that renderer exists
+  renderer.domElement.addEventListener('click', () => {
+    if (playing && !gameOver && !pointerLocked && !isMobile) {
+      renderer.domElement.requestPointerLock();
+    }
+  });
+
+  $loading.style.display = 'none';
+  $start.style.display = 'flex';
+  loop();
+}
+
+boot();
+</script>
+</body>
+</html>
